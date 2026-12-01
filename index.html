@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fahrplan Aarau → Baden</title>
+<style>
+  :root {
+    font-family: Inter, system-ui, sans-serif;
+    color: #e5e7eb;
+    background: #0f172a;
+  }
+  body { margin: 0; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; color: #fff; }
+  .route { color: #f43f5e; font-weight: 700; }
+  #meta { font-size: 0.85rem; color: #94a3b8; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; padding: 8px 10px; border-bottom: 1px solid #334155; }
+  td { padding: 14px 10px; border-bottom: 1px solid #1e293b; font-size: 1.05rem; }
+  .time { font-weight: 700; color: #fff; white-space: nowrap; }
+  .delay { color: #f87171; font-size: 0.85rem; margin-left: 6px; }
+  .ontime { color: #4ade80; font-size: 0.8rem; margin-left: 6px; }
+  .platform { font-weight: 700; color: #fff; }
+  .tag { display: inline-block; background: #f43f5e; color: #fff; border-radius: 4px; padding: 2px 8px; font-size: 0.8rem; font-weight: 700; margin-right: 6px; }
+  .bus .tag { background: #3b82f6; }
+  .transfer { color: #fbbf24; font-size: 0.8rem; }
+  .countdown { font-size: 0.85rem; color: #94a3b8; }
+  #status { margin-top: 16px; font-size: 0.8rem; color: #64748b; }
+  #error { color: #f87171; }
+  .dark { background: #0f172a; }
+</style>
+</head>
+<body class="dark">
+  <h1><span class="route">Aarau AG → Baden AG</span></h1>
+  <div id="meta">Direktverbindungen, Abfahrt ab jetzt</div>
+  <table>
+    <thead>
+      <tr><th>Abfahrt</th><th>Ankunft</th><th>Dauer</th><th>Umst.</th><th>Mittel</th><th>Gleis</th></tr>
+    </thead>
+    <tbody id="rows"><tr><td colspan="6">Lade Fahrplan …</td></tr></tbody>
+  </table>
+  <div id="status"></div>
+<script>
+const API = "https://transport.opendata.ch/v1/connections?from=Aarau&to=Baden&limit=8&direct=1";
+const REFRESH_MS = 60000;
+
+function hhmm(iso) {
+  const m = iso.match(/T(\d{2}):(\d{2})/);
+  return m ? m[1] + ":" + m[2] : "?";
+}
+
+function minutesUntil(iso, delay) {
+  const t = new Date(iso).getTime() + (delay || 0) * 60000;
+  return Math.round((t - Date.now()) / 60000);
+}
+
+function duration(d) {
+  const m = d.match(/(\d+)d(\d{2}):(\d{2})/);
+  if (!m) return d;
+  const total = (+m[1]) * 1440 + (+m[2]) * 60 + (+m[3]);
+  const h = Math.floor(total / 60);
+  return h ? h + " h " + (total % 60) + " min" : (total % 60) + " min";
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  try {
+    const res = await fetch(API);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const rows = document.getElementById("rows");
+    if (!data.connections || data.connections.length === 0) {
+      rows.innerHTML = '<tr><td colspan="6">Keine Verbindungen gefunden (direct=1). Tipp: Filter entfernen, um Umsteigeverbindungen zu sehen.</td></tr>';
+    } else {
+      rows.innerHTML = data.connections.map(c => {
+        const dep = c.from.departure, arr = c.to.arrival;
+        const delay = c.from.delay || 0;
+        const mins = minutesUntil(dep, delay);
+        const cd = mins >= 0 && mins <= 60
+          ? '<div class="countdown">in ' + (mins === 0 ? "&lt;1" : mins) + " min</div>"
+          : "";
+        const depHtml = hhmm(dep) +
+          (delay > 0 ? '<span class="delay">+' + delay + "′</span>" : '<span class="ontime">✓</span>') + cd;
+        const arrDelay = c.to.delay || 0;
+        const arrHtml = hhmm(arr) + (arrDelay > 0 ? '<span class="delay">+' + arrDelay + "′</span>" : "");
+        const transfers = c.transfers || 0;
+        const products = (c.products || []).map(p => '<span class="tag">' + p + "</span>").join("");
+        const tHtml = transfers === 0
+          ? '<span class="ontime">direkt</span>'
+          : '<span class="transfer">' + transfers + "×</span>";
+        const planned = c.from.platform || "?";
+        const real = c.from.prognosis && c.from.prognosis.platform;
+        let platform;
+        if (real && planned !== "?" && real !== planned) {
+          platform = '<span style="text-decoration:line-through;color:#64748b">' + planned +
+            '</span> <span style="color:#f87171;font-weight:800">Gleis ' + real + "</span>";
+        } else {
+          platform = planned;
+        }
+        return '<tr><td class="time">' + depHtml + '</td><td class="time">' + arrHtml +
+          '</td><td>' + duration(c.duration) + '</td><td>' + tHtml +
+          '</td><td>' + products + '</td><td class="platform">' + platform + "</td></tr>";
+      }).join("");
+    }
+    status.innerHTML = "Aktualisiert: " + new Date().toLocaleTimeString("de-CH") +
+      " · Quelle: transport.opendata.ch · nächstes Update in 60 s";
+  } catch (e) {
+    status.innerHTML = '<span id="error">Fehler beim Laden: ' + e.message +
+      "</span><br>Wenn die Seite per file:// geöffnet wurde, blockiert der Browser die Anfrage. " +
+      "Lösung: Ordner im Terminal öffnen und mit <code>python3 -m http.server 8000</code> starten, " +
+      'dann <code>http://localhost:8000</code> aufrufen.';
+  }
+}
+
+load();
+setInterval(load, REFRESH_MS);
+</script>
+</body>
+</html>
