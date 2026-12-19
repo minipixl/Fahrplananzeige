@@ -3,8 +3,8 @@ Simple HTML for a selected train connection
 
 Adressen (nach dem Hochladen auf GitHub Pages, <benutzername> ersetzen):
 
-Standard: https://<benutzername>.github.io/fahrplan/
-Aarau → Dietikon: https://<benutzername>.github.io/fahrplan/?von=Aarau&nach=Dietikon
+Standard: https://<benutzername>.github.io/Fahrplananzeige/
+Aarau → Dietikon: https://<benutzername>.github.io/Fahrplananzeige/?von=Aarau&nach=Dietikon
 Mit Komma im Namen: …/?von=Bern,+Breitenrain&nach=Landquart+Ried.
 Leerzeichen schreibst du als +.
 
